@@ -33,6 +33,11 @@ func newCommand() *cli.Command {
 		Action:    action,
 		// Stop flag parsing at the wrapped command, so its own flags (sh -c) pass through.
 		StopOnNthArg: new(1),
+		// Flag parsing errors never reach action, so they are mapped to
+		// the documented usage-error exit code here.
+		OnUsageError: func(_ context.Context, _ *cli.Command, err error, _ bool) error {
+			return cli.Exit(errorPrefix(err), 125)
+		},
 	}
 }
 
