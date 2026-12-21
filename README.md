@@ -144,7 +144,7 @@ GLOBAL OPTIONS:
 
 ## Building from source
 
-This project uses [Go modules](https://go.dev/blog/using-go-modules) and requires Go 1.26+.
+This project uses [Go modules](https://go.dev/blog/using-go-modules) and requires Go 1.26.12 or newer.
 
 ```bash
 go mod download
