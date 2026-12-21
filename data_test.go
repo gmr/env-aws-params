@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os/exec"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -16,6 +18,53 @@ func AssertEqual(t *testing.T, value []string, expect []string) {
 		if value[i] != expect[i] {
 			t.Error(fmt.Sprintf("Values at offset %v do not match", i), value[i], expect[i])
 		}
+	}
+}
+
+// assertEqualOrdered compares without sorting, for tests where the order is the thing under test.
+func assertEqualOrdered(t *testing.T, value []string, expect []string) {
+	t.Helper()
+	if !slices.Equal(value, expect) {
+		t.Fatalf("expected %q, got %q", expect, value)
+	}
+}
+
+func TestMergeEnvVarsAppendsSSMLast(t *testing.T) {
+	ssmVars := []string{"ONLY_SSM=ssm", "SHARED=from-ssm"}
+	environ := []string{"ONLY_ENV=env", "SHARED=from-environ"}
+
+	expectation := []string{
+		"ONLY_ENV=env", "SHARED=from-environ",
+		"ONLY_SSM=ssm", "SHARED=from-ssm",
+	}
+	assertEqualOrdered(t, MergeEnvVars(ssmVars, environ), expectation)
+}
+
+func TestMergeEnvVarsPristineInheritsNothing(t *testing.T) {
+	ssmVars := []string{"ONLY_SSM=ssm"}
+	assertEqualOrdered(t, MergeEnvVars(ssmVars, nil), ssmVars)
+}
+
+func TestMergeEnvVarsIsNeverNil(t *testing.T) {
+	// A nil result would make os/exec inherit the parent environment.
+	if merged := MergeEnvVars(nil, nil); merged == nil {
+		t.Fatal("expected a non-nil slice, got nil")
+	}
+}
+
+// The precedence contract holds only because os/exec keeps the last occurrence
+// of a duplicate key, so assert it against a real child process rather than
+// against the ordering of the slice alone.
+func TestMergeEnvVarsSSMWinsInChildProcess(t *testing.T) {
+	cmd := exec.Command("/bin/sh", "-c", `printf '%s' "$SHARED"`)
+	cmd.Env = MergeEnvVars([]string{"SHARED=from-ssm"}, []string{"SHARED=from-environ"})
+
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running child: %v", err)
+	}
+	if got := string(out); got != "from-ssm" {
+		t.Fatalf("expected child to see %q, got %q", "from-ssm", got)
 	}
 }
 
@@ -54,6 +103,16 @@ func TestBuildEnvVarsUpperSanitize(t *testing.T) {
 	expectation := []string{"BAZ_CORGIE=qux", "FOO=bar", "WE_IRD_KEY_=zaphod"}
 	envVars := BuildEnvVars(params, true, false, true)
 	AssertEqual(t, envVars, expectation)
+}
+
+func TestBuildEnvVarsCollisionKeepsLastSortedParameter(t *testing.T) {
+	params := map[string]string{
+		"db-host": "from-dash",
+		"db_host": "from-underscore",
+	}
+
+	envVars := BuildEnvVars(params, true, false, true)
+	AssertEqual(t, envVars, []string{"DB_HOST=from-underscore"})
 }
 
 func TestBuildEnvVarsUpperStrip(t *testing.T) {

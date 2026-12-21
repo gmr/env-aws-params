@@ -4,21 +4,27 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/urfave/cli/v3"
 	"golang.org/x/sync/errgroup"
 )
 
-var VersionString string
+var VersionString = "dev"
 
 func main() {
+	// cli exits with the code of a cli.Exit error itself, so an error that
+	// gets here is an unclassified env-aws-params error, for example an
+	// invalid flag value from the environment.
 	if err := newCommand().Run(context.Background(), os.Args); err != nil {
-		log.Fatal(err)
+		log.Error(err)
+		os.Exit(125)
 	}
 }
 
@@ -32,6 +38,11 @@ func newCommand() *cli.Command {
 		Action:    action,
 		// Stop flag parsing at the wrapped command, so its own flags (sh -c) pass through.
 		StopOnNthArg: new(1),
+		// Flag parsing errors never reach action, so they are mapped to
+		// the documented usage-error exit code here.
+		OnUsageError: func(_ context.Context, _ *cli.Command, err error, _ bool) error {
+			return cli.Exit(errorPrefix(err), 125)
+		},
 	}
 }
 
@@ -43,16 +54,15 @@ func action(ctx context.Context, cmd *cli.Command) error {
 		log.SetOutput(io.Discard)
 	}
 
-	code, err := validateArgs(cmd.NArg(), cmd.Bool("sanitize"), cmd.Bool("strip"))
-	if code > 0 {
-		return cli.Exit(errorPrefix(err), code)
+	if err := validateArgs(cmd.NArg(), cmd.Bool("sanitize"), cmd.Bool("strip")); err != nil {
+		return cli.Exit(errorPrefix(err), 125)
 	}
 
 	var envVars []string
 	if len(cmd.StringSlice("prefix")) > 0 {
 		params, err := getParameters(ctx, cmd)
 		if err != nil {
-			return cli.Exit(errorPrefix(err), -1)
+			return cli.Exit(errorPrefix(err), 125)
 		}
 
 		envVars = BuildEnvVars(
@@ -69,21 +79,43 @@ func action(ctx context.Context, cmd *cli.Command) error {
 		log.Warn("No prefix set; executing command without retrieving SSM parameters")
 	}
 
-	// SSM-derived values come first so they win over inherited environ:
-	// glibc/musl/Apple libc all return the first match from getenv().
-	if !cmd.Bool("pristine") {
-		envVars = append(envVars, os.Environ()...)
+	// SSM-derived values are merged last so they win over the inherited
+	// environment; --pristine inherits nothing at all. See MergeEnvVars.
+	environ := os.Environ()
+	if cmd.Bool("pristine") {
+		environ = nil
 	}
+	envVars = MergeEnvVars(envVars, environ)
 
 	args := cmd.Args()
 	if err := RunCommand(args.First(), args.Tail(), envVars); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			return cli.Exit(errorPrefix(err), exitErr.ExitCode())
+			code := exitErr.ExitCode()
+			if status, ok := exitErr.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+				code = 128 + int(status.Signal())
+			}
+			return cli.Exit(errorPrefix(err), code)
 		}
-		return cli.Exit(errorPrefix(err), 128)
+		return cli.Exit(errorPrefix(err), startExitCode(err))
 	}
 	return nil
+}
+
+// startExitCode returns 127 when the command does not exist and 126 when it
+// exists but cannot start. A missing shebang interpreter also gives ENOENT,
+// so the command path is examined again.
+func startExitCode(err error) int {
+	if errors.Is(err, exec.ErrNotFound) {
+		return 127
+	}
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) && errors.Is(err, fs.ErrNotExist) {
+		if _, statErr := os.Stat(pathErr.Path); errors.Is(statErr, fs.ErrNotExist) {
+			return 127
+		}
+	}
+	return 126
 }
 
 func cliFlags() []cli.Flag {
@@ -173,14 +205,14 @@ func getParameters(ctx context.Context, cmd *cli.Command) (map[string]string, er
 	return values, nil
 }
 
-func validateArgs(nargs int, sanitize, strip bool) (int, error) {
+func validateArgs(nargs int, sanitize, strip bool) error {
 	if nargs == 0 {
-		return 1, errors.New("command not specified")
+		return errors.New("command not specified")
 	}
 
 	if sanitize && strip {
-		return 2, errors.New("--sanitize and --strip are mutually exclusive behaviors")
+		return errors.New("--sanitize and --strip are mutually exclusive behaviors")
 	}
 
-	return 0, nil
+	return nil
 }
