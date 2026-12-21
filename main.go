@@ -17,16 +17,21 @@ import (
 var VersionString string
 
 func main() {
-	cmd := &cli.Command{
+	if err := newCommand().Run(context.Background(), os.Args); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func newCommand() *cli.Command {
+	return &cli.Command{
 		Name:      "env-aws-params",
 		Usage:     "Application entry-point that injects SSM Parameter Store values as Environment Variables",
 		UsageText: "env-aws-params [global options] -p prefix command [command arguments]",
 		Version:   VersionString,
 		Flags:     cliFlags(),
 		Action:    action,
-	}
-	if err := cmd.Run(context.Background(), os.Args); err != nil {
-		log.Fatal(err)
+		// Stop flag parsing at the wrapped command, so its own flags (sh -c) pass through.
+		StopOnNthArg: new(1),
 	}
 }
 

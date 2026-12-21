@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"testing"
+
+	"github.com/urfave/cli/v3"
 )
 
 func TestValidateArgsNoPrefixIsValid(t *testing.T) {
@@ -51,5 +55,25 @@ func TestErrorPrefix(t *testing.T) {
 	expectation := "ERROR: foo bar"
 	if result != expectation {
 		t.Fatalf("expected %q, got %q", expectation, result)
+	}
+}
+
+func TestCommandFlagsPassThrough(t *testing.T) {
+	cmd := newCommand()
+	var args []string
+	var upcase bool
+	cmd.Action = func(_ context.Context, c *cli.Command) error {
+		args = c.Args().Slice()
+		upcase = c.Bool("upcase")
+		return nil
+	}
+	if err := cmd.Run(context.Background(), []string{"env-aws-params", "--upcase", "sh", "-c", "exit 7"}); err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if want := []string{"sh", "-c", "exit 7"}; !slices.Equal(args, want) {
+		t.Fatalf("expected args %q, got %q", want, args)
+	}
+	if !upcase {
+		t.Fatalf("expected --upcase before the command to be parsed")
 	}
 }
