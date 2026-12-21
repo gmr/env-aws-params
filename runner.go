@@ -46,6 +46,11 @@ func RunCommand(command string, args []string, envVars []string) error {
 				"pid":    cmd.Process.Pid,
 				"signal": sigv,
 			}).Debug("Forwarded signal to child")
+			// Catching a job-control stop removes its default action, so stop
+			// the wrapper too. Otherwise the shell never sees the job stop.
+			if sigv == syscall.SIGTSTP || sigv == syscall.SIGTTIN || sigv == syscall.SIGTTOU {
+				_ = syscall.Kill(syscall.Getpid(), syscall.SIGSTOP)
+			}
 		}
 	}()
 

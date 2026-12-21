@@ -27,7 +27,7 @@ The flow goes through four files:
 1. `main.go`: CLI definition (urfave/cli **v3**, `cmd.Run(ctx, os.Args)`). Every flag also reads an env var (`PARAMS_*`, `AWS_REGION`, `AWS_PROFILE`). `action` validates args, gets parameters, builds the env, and runs the command.
 2. `ssm.go`: `SSMClient` wraps aws-sdk-go-v2. `GetParametersByPath` is recursive, decrypts, pages 10 at a time, and strips the prefix from each key.
 3. `data.go`: `BuildEnvVars` applies `--sanitize` / `--strip` / `--upcase` to keys and returns sorted `KEY=value` strings (one per final key; on collision the parameter name that sorts last wins, with a warning). `MergeEnvVars` combines them with the inherited environment.
-4. `runner.go`: `RunCommand` starts the child (`exec.Command` resolves bare names against `$PATH`) and forwards every catchable signal (except SIGCHLD and SIGURG) to the child with `cmd.Process.Signal`. The handler is registered before `Start`. Do not signal the process group: env-aws-params is often not the group leader.
+4. `runner.go`: `RunCommand` starts the child (`exec.Command` resolves bare names against `$PATH`) and forwards every catchable signal (except SIGCHLD and SIGURG) to the child with `cmd.Process.Signal`. The handler is registered before `Start`. After it forwards SIGTSTP, SIGTTIN or SIGTTOU, the wrapper stops itself with SIGSTOP so job control works. Do not signal the process group: env-aws-params is often not the group leader.
 
 Behaviors that are not obvious and that tests or users depend on:
 
