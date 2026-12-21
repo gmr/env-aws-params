@@ -70,6 +70,9 @@ func action(ctx context.Context, cmd *cli.Command) error {
 			cmd.Bool("sanitize"),
 			cmd.Bool("strip"),
 			cmd.Bool("upcase"))
+		if err := checkReservedKeys(envVars); err != nil {
+			return cli.Exit(errorPrefix(err), 125)
+		}
 
 		for _, v := range envVars {
 			key, _, _ := strings.Cut(v, "=")

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -52,4 +53,20 @@ func BuildEnvVars(parameters map[string]string, sanitize bool, strip bool, upcas
 	}
 	slices.Sort(vars)
 	return vars
+}
+
+// checkReservedKeys rejects keys that change how the child loads code: PATH and LD_* (e.g. LD_PRELOAD).
+// shortcut: denylist misses runtime loaders (BASH_ENV, PYTHONPATH, NODE_OPTIONS, JAVA_TOOL_OPTIONS...), upgrade to an allowlist flag if parameter writers are not trusted.
+func checkReservedKeys(envVars []string) error {
+	var reserved []string
+	for _, v := range envVars {
+		key, _, _ := strings.Cut(v, "=")
+		if key == "PATH" || strings.HasPrefix(key, "LD_") {
+			reserved = append(reserved, key)
+		}
+	}
+	if len(reserved) > 0 {
+		return fmt.Errorf("refusing to set reserved environment variables from Parameter Store: %s", strings.Join(reserved, ", "))
+	}
+	return nil
 }

@@ -147,10 +147,25 @@ GLOBAL OPTIONS:
 The wrapped command's exit code is passed through unchanged. ``env-aws-params``
 itself uses:
 
-- ``125`` — invalid usage or a Parameter Store error
+- ``125`` — invalid usage, a Parameter Store error, or a reserved key (see below)
 - ``126`` — the command was found but could not be started
 - ``127`` — the command was not found
 - ``128+N`` — the command was killed by signal ``N`` (e.g. ``143`` for ``SIGTERM``)
+
+## Reserved keys
+
+``env-aws-params`` does not set ``PATH`` or any ``LD_*`` variable (for example
+``LD_PRELOAD`` or ``LD_LIBRARY_PATH``) from Parameter Store. These variables
+change which code the wrapped command loads, so a person who can write
+parameters under your prefix could use them to run code in your process.
+If a parameter makes one of these keys (after ``--sanitize``, ``--strip`` and
+``--upcase`` are applied), ``env-aws-params`` writes an error, does not run
+the command, and exits with code ``125``.
+
+This list does not cover every variable that can load code. For example,
+``BASH_ENV``, ``PYTHONPATH``, ``NODE_OPTIONS`` and ``JAVA_TOOL_OPTIONS`` are
+not blocked. Give write access to your parameter prefix only to people you
+trust to run code in your application.
 
 ## Building from source
 

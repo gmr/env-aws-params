@@ -127,3 +127,26 @@ func TestBuildEnvVarsUpperStrip(t *testing.T) {
 	envVars := BuildEnvVars(params, false, true, true)
 	AssertEqual(t, envVars, expectation)
 }
+
+func TestCheckReservedKeys(t *testing.T) {
+	for _, tc := range []struct {
+		vars []string
+		ok   bool
+	}{
+		{[]string{"FOO=1", "PATHS=x", "MY_PATH=x", "ld_preload=x", "OLD_LIB=x"}, true},
+		{[]string{"PATH=/tmp"}, false},
+		{[]string{"FOO=1", "LD_PRELOAD=/tmp/x.so"}, false},
+		{[]string{"LD_LIBRARY_PATH=/tmp"}, false},
+	} {
+		if err := checkReservedKeys(tc.vars); (err == nil) != tc.ok {
+			t.Errorf("checkReservedKeys(%q) = %v, want ok=%v", tc.vars, err, tc.ok)
+		}
+	}
+}
+
+func TestCheckReservedKeysAfterUpcase(t *testing.T) {
+	vars := BuildEnvVars(map[string]string{"ld.preload": "/tmp/x.so"}, true, false, true)
+	if err := checkReservedKeys(vars); err == nil {
+		t.Fatalf("expected LD_PRELOAD built by --sanitize --upcase to be rejected, got %q", vars)
+	}
+}
