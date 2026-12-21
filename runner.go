@@ -49,5 +49,8 @@ func RunCommand(command string, args []string, envVars []string) error {
 		}
 	}()
 
-	return cmd.Wait()
+	err := cmd.Wait()
+	signal.Stop(sigc)
+	close(sigc)
+	return err
 }

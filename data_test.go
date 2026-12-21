@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os/exec"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -20,17 +21,11 @@ func AssertEqual(t *testing.T, value []string, expect []string) {
 	}
 }
 
-// AssertEqualOrdered is AssertEqual without the sort, for assertions where the
-// ordering of the slice is itself the thing under test.
-func AssertEqualOrdered(t *testing.T, value []string, expect []string) {
+// assertEqualOrdered compares without sorting, for tests where the order is the thing under test.
+func assertEqualOrdered(t *testing.T, value []string, expect []string) {
 	t.Helper()
-	if len(value) != len(expect) {
-		t.Fatalf("expected %v entries, got %v: %v", len(expect), len(value), value)
-	}
-	for i := range expect {
-		if value[i] != expect[i] {
-			t.Errorf("Values at offset %v do not match: expected %q, got %q", i, expect[i], value[i])
-		}
+	if !slices.Equal(value, expect) {
+		t.Fatalf("expected %q, got %q", expect, value)
 	}
 }
 
@@ -42,12 +37,12 @@ func TestMergeEnvVarsAppendsSSMLast(t *testing.T) {
 		"ONLY_ENV=env", "SHARED=from-environ",
 		"ONLY_SSM=ssm", "SHARED=from-ssm",
 	}
-	AssertEqualOrdered(t, MergeEnvVars(ssmVars, environ), expectation)
+	assertEqualOrdered(t, MergeEnvVars(ssmVars, environ), expectation)
 }
 
 func TestMergeEnvVarsPristineInheritsNothing(t *testing.T) {
 	ssmVars := []string{"ONLY_SSM=ssm"}
-	AssertEqualOrdered(t, MergeEnvVars(ssmVars, nil), ssmVars)
+	assertEqualOrdered(t, MergeEnvVars(ssmVars, nil), ssmVars)
 }
 
 func TestMergeEnvVarsIsNeverNil(t *testing.T) {

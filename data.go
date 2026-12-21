@@ -28,8 +28,7 @@ func MergeEnvVars(ssmVars []string, environ []string) []string {
 
 func BuildEnvVars(parameters map[string]string, sanitize bool, strip bool, upcase bool) []string {
 	// Transform in sorted parameter order so collisions resolve deterministically.
-	values := make(map[string]string, len(parameters))
-	sources := make(map[string]string, len(parameters))
+	sources := make(map[string]string, len(parameters)) // final env key -> parameter name
 	for _, name := range slices.Sorted(maps.Keys(parameters)) {
 		key := name
 		if sanitize {
@@ -45,12 +44,11 @@ func BuildEnvVars(parameters map[string]string, sanitize bool, strip bool, upcas
 			log.Warnf("Parameters %q and %q both map to %s; keeping the value of %q", prev, name, key, name)
 		}
 		sources[key] = name
-		values[key] = parameters[name]
 	}
 
-	vars := make([]string, 0, len(values))
-	for key, value := range values {
-		vars = append(vars, key+"="+value)
+	vars := make([]string, 0, len(sources))
+	for key, name := range sources {
+		vars = append(vars, key+"="+parameters[name])
 	}
 	slices.Sort(vars)
 	return vars
