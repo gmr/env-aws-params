@@ -34,4 +34,4 @@ Behaviors that are not obvious and that tests or users depend on:
 - **No prefix means no AWS call.** The command runs with the inherited environment and a warning. This lets the image run safely when `PARAMS_PREFIX` is unset.
 - **Prefixes are fetched in parallel** (errgroup). The merge happens after, in flag order: later prefixes override earlier ones on key collision.
 - **SSM values win over the inherited environment** because `MergeEnvVars` appends them last and `os/exec` keeps the *last* duplicate key in `cmd.Env`. `--pristine` passes a nil environ; the result must stay non-nil, because a nil `cmd.Env` makes the child inherit the parent environment.
-- **Exit codes:** 1 = no command, 2 = `--sanitize` with `--strip`, 255 (`-1`) = SSM error, 128 = child failed to start, 128+N = child killed by signal N, otherwise the child's own exit code.
+- **Exit codes** (documented in README): 125 = env-aws-params error (usage, flag parsing, SSM failure), 126 = command found but could not start, 127 = command not found, 128+N = child killed by signal N, otherwise the child's own exit code.
