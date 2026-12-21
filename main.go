@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -18,8 +19,12 @@ import (
 var VersionString = "dev"
 
 func main() {
+	// cli exits with the code of a cli.Exit error itself, so an error that
+	// gets here is an unclassified env-aws-params error, for example an
+	// invalid flag value from the environment.
 	if err := newCommand().Run(context.Background(), os.Args); err != nil {
-		log.Fatal(err)
+		log.Error(err)
+		os.Exit(125)
 	}
 }
 
@@ -92,12 +97,25 @@ func action(ctx context.Context, cmd *cli.Command) error {
 			}
 			return cli.Exit(errorPrefix(err), code)
 		}
-		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-			return cli.Exit(errorPrefix(err), 127)
-		}
-		return cli.Exit(errorPrefix(err), 126)
+		return cli.Exit(errorPrefix(err), startExitCode(err))
 	}
 	return nil
+}
+
+// startExitCode returns 127 when the command does not exist and 126 when it
+// exists but cannot start. A missing shebang interpreter also gives ENOENT,
+// so the command path is examined again.
+func startExitCode(err error) int {
+	if errors.Is(err, exec.ErrNotFound) {
+		return 127
+	}
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) && errors.Is(err, fs.ErrNotExist) {
+		if _, statErr := os.Stat(pathErr.Path); errors.Is(statErr, fs.ErrNotExist) {
+			return 127
+		}
+	}
+	return 126
 }
 
 func cliFlags() []cli.Flag {

@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -39,6 +42,29 @@ func TestErrorPrefix(t *testing.T) {
 	expectation := "ERROR: foo bar"
 	if result != expectation {
 		t.Fatalf("expected %q, got %q", expectation, result)
+	}
+}
+
+func TestStartExitCode(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "script")
+	if err := os.WriteFile(script, []byte("#!/no/such/interpreter\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		command string
+		want    int
+	}{
+		{"no-such-command-env-aws-params", 127},
+		{"/no/such/command", 127},
+		{script, 126},
+	} {
+		err := exec.Command(tc.command).Start()
+		if err == nil {
+			t.Fatalf("%s: expected a start error", tc.command)
+		}
+		if got := startExitCode(err); got != tc.want {
+			t.Errorf("%s: expected %d, got %d (%v)", tc.command, tc.want, got, err)
+		}
 	}
 }
 
